@@ -148,6 +148,7 @@ async function init() {
     .on("zoom", (event) => {
       group.attr("transform", event.transform);
       updateMarkerScale(event.transform.k);
+      updateArcWidth(event.transform.k);
     });
   svg.call(zoom).on("dblclick.zoom", null);
 

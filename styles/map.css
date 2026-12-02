@@ -107,13 +107,38 @@
   pointer-events: none;
 }
 
+/* Treaty arcs scale with the map: thin when zoomed out, thicker as you zoom in, with a soft cap (see updateArcWidth) */
 .arc {
   fill: none;
-  stroke: var(--c-treaty);
-  stroke-width: 1.3px;
+  stroke: var(--c-treaty); /* the per-arc gradient is set inline; this is the fallback */
+  stroke-width: calc(var(--arc-w, 0.55) * 1px); /* set from arcs.js: the width in px, divided by the zoom */
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
   opacity: 0.95;
+}
+
+/* Hover focus: one shared highlight is drawn over the hovered arc. It appears and disappears at once. */
+.arc-hot,
+.arc-hot-glow {
+  fill: none;
+  stroke: var(--c-treaty);
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.arc-hot {
+  stroke-width: calc(var(--arc-w, 0.55) * 1.55px);
+  stroke-opacity: 1;
+}
+
+.arc-hot-glow {
+  stroke-width: calc(var(--arc-w, 0.55) * 4.7px);
+  stroke-opacity: 0.3;
+}
+
+.has-focus .arc-hot,
+.has-focus .arc-hot-glow {
+  opacity: 1;
 }
 
 .trail {

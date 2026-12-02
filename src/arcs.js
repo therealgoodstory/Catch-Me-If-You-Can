@@ -69,35 +69,97 @@ function updateMarkerScale(k) {
   });
 }
 
-function clearArcs() {
-  if (overlay) overlay.selectAll("*").remove();
+// Treaty arcs grow with the zoom, but slow down once zoomed in so the knot of lines stays readable.
+// Screen width in px: 0.55 per zoom step up to 4x, then only 0.1 per step. The overlay is zoomed
+// by k, so its CSS variable holds the width in map units (see .arc in map.css).
+function arcScreenWidth(k) {
+  return k <= 4 ? 0.55 * k : 2.2 + 0.1 * (k - 4);
 }
 
-// Draws a line plus its glow (a second, wider, translucent stroke). All arcs share one path,
-// and drop-shadow is avoided because it forces a repaint on every zoom frame.
+let lastArcK = 0;
+function updateArcWidth(k, force = false) {
+  if (!overlay || (!force && k === lastArcK)) return;
+  lastArcK = k;
+  overlay.style("--arc-w", arcScreenWidth(k) / k);
+}
+
+function clearArcs() {
+  if (overlay) overlay.selectAll("*").remove();
+  if (svg) svg.select("defs").selectAll(".arc-grad").remove();
+}
+
+// Draws a line plus its glow (a second, wider, translucent stroke); drop-shadow is avoided
+// because it forces a repaint on every zoom frame.
 function addLine(cls, glowCls, d) {
   if (!d) return;
   if (glowCls) overlay.append("path").attr("class", glowCls).attr("d", d);
   overlay.append("path").attr("class", cls).attr("d", d);
 }
 
+// Each arc is its own path with its own gradient: slightly faded at the origin (so the knot of lines
+// around the selected country stays readable) and fully bright at the partner.
+// The pair is tagged with data-to, so hovering a partner can focus its arc (see setArcFocus).
+const ARC_FADE = { from: 0.3, full: 0.6 }; // opacity at the origin, and the share of the arc where it is reached
+
 function drawArcs(fromId, toIds) {
   clearArcs();
   const a = screenAnchor(fromId);
   if (!a) return;
+  const defs = svg.select("defs");
   const ends = [];
   toIds.forEach((toId) => {
     if (!mapIds.has(toId)) return;
     const b = screenAnchor(toId);
-    if (b) ends.push(b);
+    if (!b) return;
+    ends.push({ id: toId, b });
+    const grad = defs
+      .append("linearGradient")
+      .attr("class", "arc-grad")
+      .attr("id", `arcg-${toId}`)
+      .attr("gradientUnits", "userSpaceOnUse")
+      .attr("x1", a[0])
+      .attr("y1", a[1])
+      .attr("x2", b[0])
+      .attr("y2", b[1]);
+    [
+      [0, ARC_FADE.from],
+      [ARC_FADE.full, 1],
+      [1, 1],
+    ].forEach(([o, op]) =>
+      grad.append("stop").attr("offset", o).style("stop-color", "var(--c-treaty)").style("stop-opacity", op),
+    );
   });
-  addLine("arc", "arc-glow", ends.map((b) => arcD(a, b)).join(" "));
-  ends.forEach((b) => {
-    addDot("marker-ring", b, 6);
-    addDot("marker-dot", b, 2.6);
+  ends.forEach(({ id, b }) =>
+    overlay
+      .append("path")
+      .attr("class", "arc")
+      .attr("data-to", id)
+      .attr("d", arcD(a, b))
+      .style("stroke", `url(#arcg-${id})`),
+  );
+  // One shared highlight (glow + solid line): it takes the shape of the hovered arc and fades in over it
+  addLine("arc-hot", "arc-hot-glow", "M0,0");
+  ends.forEach(({ id, b }) => {
+    addDot("marker-ring", b, 6).attr("data-to", id);
+    addDot("marker-dot", b, 2.6).attr("data-to", id);
   });
   addDot("marker-origin-ring", a, 12);
   addDot("marker-origin", a, 4.5);
+  focusedArc = null;
+  updateArcWidth(currentZoomK(), true);
+}
+
+// Hovering a treaty partner (on the map or on its chip in the card) focuses its arc:
+// the shared highlight is drawn over it. Moving away removes it.
+let focusedArc = null;
+function setArcFocus(id) {
+  if (!overlay) return;
+  const arc = id ? overlay.select(`path.arc[data-to="${id}"]`) : null;
+  const hit = arc && !arc.empty() ? id : null;
+  if (hit === focusedArc) return;
+  focusedArc = hit;
+  if (hit) overlay.selectAll(".arc-hot, .arc-hot-glow").attr("d", arc.attr("d"));
+  overlay.classed("has-focus", !!hit);
 }
 
 // Draws the dotted route through the visited countries.

@@ -12,6 +12,8 @@ function paintMap(hoverId = null) {
     game.active && GAME.showDanger ? extradition[game.currentTarget]?.treaties || [] : [],
   );
 
+  setArcFocus(!inGame && sel ? hoverId : null);
+
   group.selectAll(".country").each(function (d) {
     const id = d.id;
     const c = this.classList;
